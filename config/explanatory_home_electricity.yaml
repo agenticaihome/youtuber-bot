@@ -5,7 +5,7 @@ channel: placeholder-explanatory-home-electricity
 language: es
 topics:
   - Cómo leer la curva de consumo horario de un hogar
-  - Cómo comparar el consumo de un hogar con los precios por hora
+  - Cómo comparar el consumo de un hogar con los precios del mercado mayorista
   - Qué consumos del hogar se pueden mover a otras horas
   - Cómo medir el consumo en espera de los aparatos
 formats:

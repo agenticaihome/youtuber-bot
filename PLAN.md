@@ -8,8 +8,9 @@
 - **All audio and images are synthetic,** including the narration.
 - **One concept can have many renders.** The concept is the experiment. Each render is immutable, and its id is its manifest hash.
 - **The explanatory niche uses only public data that a viewer can verify.** It does not use data from a private home. Each figure in a video must have its source, its date, and a link. The run keeps the raw response and its hash.
-- **Hourly prices come from the [EnergiAlert API](https://energialert.com/api-precio-luz).** Its data comes from e·sios (Red Eléctrica). Each video must name e·sios (REE) as the source and give the date of the data. If the API has no data, the video must not show a figure.
-- **Open point: commercial use of the price data.** The EnergiAlert terms say that REE data does not permit commercial use without REE authorization. Do not publish these prices on a channel that earns money until this point is resolved.
+- **Prices come from OMIE,** the operator of the Iberian electricity market. The source is the public daily file of the day-ahead market (`marginalpdbc`), in EUR/MWh. A normal day has 96 periods of 15 minutes. A day with a clock change has 92 or 100.
+- **These are wholesale prices, not the price that a home pays.** Each video must say this. It must not show an OMIE price as a PVPC price or as the amount on a bill.
+- **The [OMIE legal notice](https://www.omie.es/es/aviso-legal) permits free use** of its public information if the original content is respected in full. Each video must name OMIE as the source and give the date of the data. Do not change the source values. Label each value that we calculate, for example an hourly average, as our own calculation. If a file is missing or incomplete, the video must not show a figure.
 
 ### Libraries and Runtime Stack
 
