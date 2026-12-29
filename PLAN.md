@@ -7,6 +7,9 @@
 - **A person approves each live video.** An approval belongs to one manifest hash. A changed render has a new hash and needs a new approval. Live publishing must pass the approval gate, which also verifies the files again.
 - **All audio and images are synthetic,** including the narration.
 - **One concept can have many renders.** The concept is the experiment. Each render is immutable, and its id is its manifest hash.
+- **The explanatory niche uses only public data that a viewer can verify.** It does not use data from a private home. Each figure in a video must have its source, its date, and a link. The run keeps the raw response and its hash.
+- **Hourly prices come from the [EnergiAlert API](https://energialert.com/api-precio-luz).** Its data comes from e·sios (Red Eléctrica). Each video must name e·sios (REE) as the source and give the date of the data. If the API has no data, the video must not show a figure.
+- **Open point: commercial use of the price data.** The EnergiAlert terms say that REE data does not permit commercial use without REE authorization. Do not publish these prices on a channel that earns money until this point is resolved.
 
 ### Libraries and Runtime Stack
 
