@@ -20,10 +20,28 @@ from .store import Store, StoreError
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 
-Db = Annotated[Path, typer.Option("--db", help="SQLite database.")]
-Runs = Annotated[Path, typer.Option("--runs", help="Directory for run files.")]
-DEFAULT_DB = Path("youtuber_bot.db")
-DEFAULT_RUNS = Path("runs")
+
+
+def _absolute(path: Path) -> Path:
+    if not path.is_absolute():
+        raise typer.BadParameter("use an absolute path")
+    return path
+
+
+# There are no default paths. A default would depend on the working directory
+# and could put the data on a disk that does not survive the instance.
+Db = Annotated[
+    Path,
+    typer.Option(
+        "--db", envvar="YOUTUBER_BOT_DB", callback=_absolute, help="Absolute path of the database."
+    ),
+]
+Runs = Annotated[
+    Path,
+    typer.Option(
+        "--runs", envvar="YOUTUBER_BOT_RUNS", callback=_absolute, help="Absolute path of the runs."
+    ),
+]
 
 
 @contextmanager
@@ -51,7 +69,7 @@ def _check(runs: Path, manifest: Manifest) -> None:
 
 
 @app.command()
-def init(db: Db = DEFAULT_DB, runs: Runs = DEFAULT_RUNS) -> None:
+def init(db: Db, runs: Runs) -> None:
     """Create the database and the run directory."""
     with _errors():
         with Store(db, create=True):
@@ -63,8 +81,8 @@ def init(db: Db = DEFAULT_DB, runs: Runs = DEFAULT_RUNS) -> None:
 def create(
     config: Annotated[Path, typer.Option("--config", help="Niche configuration.")],
     seed: Annotated[int, typer.Option("--seed", min=0, max=MAX_SEED)],
-    db: Db = DEFAULT_DB,
-    runs: Runs = DEFAULT_RUNS,
+    db: Db,
+    runs: Runs,
 ) -> None:
     """Create an experiment from a configuration and a seed."""
     with _errors(), Store(db) as store:
@@ -74,14 +92,14 @@ def create(
 
 
 @app.command()
-def show(concept_id: UUID, db: Db = DEFAULT_DB) -> None:
+def show(concept_id: UUID, db: Db) -> None:
     """Show the stored manifest."""
     with _errors(), Store(db) as store:
         typer.echo(_load(store, concept_id).model_dump_json(indent=2))
 
 
 @app.command()
-def verify(concept_id: UUID, db: Db = DEFAULT_DB, runs: Runs = DEFAULT_RUNS) -> None:
+def verify(concept_id: UUID, db: Db, runs: Runs) -> None:
     """Find changed, missing, or unexpected run files."""
     with _errors(), Store(db) as store:
         manifest = _load(store, concept_id)
@@ -92,9 +110,9 @@ def verify(concept_id: UUID, db: Db = DEFAULT_DB, runs: Runs = DEFAULT_RUNS) -> 
 @app.command()
 def publish(
     concept_id: UUID,
+    db: Db,
+    runs: Runs,
     mode: Annotated[str, typer.Option("--mode", help="Only dry-run is available.")] = "dry-run",
-    db: Db = DEFAULT_DB,
-    runs: Runs = DEFAULT_RUNS,
 ) -> None:
     """Record a simulated publication."""
     with _errors():
