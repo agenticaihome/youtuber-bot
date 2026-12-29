@@ -1,0 +1,130 @@
+"""Strict and immutable data contracts."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import PurePosixPath
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+
+SCHEMA_VERSION = 1
+MAX_SEED = 2**63 - 1  # Largest integer that SQLite can store.
+
+Format = Literal["ambient", "explanatory", "mixed"]
+Tone = Literal["serious", "neutral", "satirical"]
+Platform = Literal["youtube", "x"]
+Name = Annotated[str, Field(min_length=1, max_length=200)]
+Seed = Annotated[int, Field(ge=0, le=MAX_SEED)]
+Duration = Annotated[int, Field(ge=1, le=12 * 3600)]
+Humor = Annotated[float, Field(ge=0, le=1)]
+Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+
+
+def _unique(values: tuple) -> tuple:
+    if len(set(values)) != len(values):
+        raise ValueError("values must be unique")
+    return values
+
+
+def _safe_path(value: str) -> str:
+    path = PurePosixPath(value)
+    if path.is_absolute() or ".." in path.parts or "\\" in value or str(path) != value or value == ".":
+        raise ValueError("path must be a normalized relative path")
+    return value
+
+
+class Contract(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True, allow_inf_nan=False)
+
+    def canonical_json(self) -> str:
+        """Return the one JSON form that is used for hashes and storage."""
+        return json.dumps(
+            self.model_dump(mode="json"), sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        )
+
+    def content_hash(self) -> str:
+        return hashlib.sha256(self.canonical_json().encode()).hexdigest()
+
+
+class FormatOption(Contract):
+    format: Format
+    durations_sec: Annotated[tuple[Duration, ...], Field(min_length=1), AfterValidator(_unique)]
+
+
+class NicheConfig(Contract):
+    niche: Name
+    topics: Annotated[tuple[Name, ...], Field(min_length=1), AfterValidator(_unique)]
+    formats: Annotated[tuple[FormatOption, ...], Field(min_length=1)]
+    tones: Annotated[tuple[Tone, ...], Field(min_length=1), AfterValidator(_unique)]
+    humor_levels: Annotated[tuple[Humor, ...], Field(min_length=1), AfterValidator(_unique)]
+    music_profile_ids: Annotated[tuple[Name, ...], AfterValidator(_unique)] = ()
+    visual_profile_ids: Annotated[tuple[Name, ...], Field(min_length=1), AfterValidator(_unique)]
+    publish_targets: Annotated[tuple[Platform, ...], Field(min_length=1), AfterValidator(_unique)]
+
+    @model_validator(mode="after")
+    def _check_formats(self) -> NicheConfig:
+        names = [option.format for option in self.formats]
+        _unique(tuple(names))
+        if set(names) - {"explanatory"} and not self.music_profile_ids:
+            raise ValueError("ambient and mixed formats need music_profile_ids")
+        return self
+
+
+class ConceptParams(Contract):
+    """All values that define an experiment, without its id."""
+
+    niche: Name
+    format: Format
+    topic: Name
+    duration_sec: Duration
+    tone: Tone
+    humor_level: Humor
+    music_profile_id: Name | None
+    visual_profile_id: Name
+    publish_targets: Annotated[tuple[Platform, ...], Field(min_length=1), AfterValidator(_unique)]
+    seed: Seed
+
+
+class Concept(ConceptParams):
+    concept_id: UUID
+
+
+class FileEntry(Contract):
+    path: Annotated[str, Field(min_length=1), AfterValidator(_safe_path)]
+    sha256: Sha256
+    size: Annotated[int, Field(ge=0)]
+
+
+class Manifest(Contract):
+    schema_version: Literal[1] = SCHEMA_VERSION
+    concept: Concept
+    files: Annotated[tuple[FileEntry, ...], Field(min_length=1)]
+
+    @model_validator(mode="after")
+    def _check_paths(self) -> Manifest:
+        _unique(tuple(entry.path for entry in self.files))
+        return self
+
+
+class PublishRecord(Contract):
+    concept_id: UUID
+    platform: Platform
+    mode: Literal["dry-run"]
+    manifest_hash: Sha256
+    title: Name
+    created_at: AwareDatetime
+
+
+class MetricRecord(Contract):
+    concept_id: UUID
+    platform: Platform
+    window_hours: Annotated[int, Field(ge=1)]
+    impressions: Annotated[int, Field(ge=0)]
+    ctr: Annotated[float, Field(ge=0, le=1)]
+    # A replay can make mean retention larger than 1.
+    retention: Annotated[float, Field(ge=0)]
+    watch_time_sec: Annotated[float, Field(ge=0)]
+    collected_at: AwareDatetime

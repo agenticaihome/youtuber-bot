@@ -272,3 +272,27 @@ Define el **comportamiento emergente** del sistema.
 > El sistema existe para **mejorar el siguiente experimento**, no para maximizar el actual.
 
 Este enfoque convierte la creación de contenido en un **proceso adaptativo continuo**.
+
+---
+
+## 🛠️ Instalación y uso (Fase 0)
+
+Requiere Python 3.10 o posterior.
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -e ".[dev]"
+
+youtuber-bot init
+youtuber-bot create --config config/niche_x.yaml --seed 7
+youtuber-bot show <concept_id>
+youtuber-bot verify <concept_id>
+youtuber-bot publish <concept_id>   # solo simulación (dry-run)
+
+python -m pytest
+```
+
+La misma configuración y la misma semilla producen el mismo `concept_id` y el
+mismo manifiesto. Los experimentos no se pueden modificar ni borrar en la base
+de datos. Esta versión no genera audio ni video, y no publica en ninguna plataforma.
