@@ -25,6 +25,7 @@ class DryRunPublisher:
             PublishRecord(
                 concept_id=manifest.concept.concept_id,
                 platform=platform,
+                channel=manifest.concept.channel,
                 mode="dry-run",
                 manifest_hash=manifest.content_hash(),
                 title=manifest.concept.topic,

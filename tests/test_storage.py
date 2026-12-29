@@ -93,7 +93,7 @@ def test_verify_finds_file_problems(tmp_path, manifest):
 
     for name in ("concept.json", "manifest.json"):
         original = (run_dir / name).read_bytes()
-        (run_dir / name).write_bytes(original.replace(b"X", b"Y", 1))
+        (run_dir / name).write_bytes(original.replace(b'"es"', b'"en"', 1))
         assert verify_run(runs, manifest) == [f"changed: {name}"]
         (run_dir / name).unlink()
         assert verify_run(runs, manifest) == [f"missing: {name}"]

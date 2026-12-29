@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "youtuber-bot"
 version = "0.1.0"
-description = "Reproducible content experiments for one niche"
+description = "Reproducible content experiments"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["pydantic>=2.6", "pyyaml>=6", "typer>=0.12"]

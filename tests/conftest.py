@@ -6,7 +6,10 @@ from youtuber_bot.concept import create_concept, load_config
 from youtuber_bot.runs import write_run
 from youtuber_bot.store import Store
 
-CONFIG = Path(__file__).parent.parent / "config" / "niche_x.yaml"
+CONFIGS = Path(__file__).parent.parent / "config"
+AMBIENT = CONFIGS / "ambient_medieval_fantasy.yaml"
+EXPLANATORY = CONFIGS / "explanatory_home_electricity.yaml"
+CONFIG = EXPLANATORY
 
 
 @pytest.fixture

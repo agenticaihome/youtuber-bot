@@ -1,1 +1,1 @@
-"""Reproducible content experiments for one niche."""
+"""Reproducible content experiments."""

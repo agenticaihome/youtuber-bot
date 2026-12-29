@@ -39,6 +39,8 @@ def create_concept(config: NicheConfig, seed: int) -> Concept:
     option = pick("format", config.formats)
     params = ConceptParams(
         niche=config.niche,
+        channel=config.channel,
+        language=config.language,
         format=option.format,
         topic=pick("topic", config.topics),
         duration_sec=pick("duration", option.durations_sec),
