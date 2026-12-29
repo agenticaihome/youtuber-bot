@@ -11,6 +11,7 @@ from uuid import UUID
 from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 SCHEMA_VERSION = 1
+MANIFEST_FILE = "manifest.json"
 MAX_SEED = 2**63 - 1  # Largest integer that SQLite can store.
 
 Format = Literal["ambient", "explanatory", "mixed"]
@@ -115,29 +116,65 @@ class FileEntry(Contract):
     size: Annotated[int, Field(ge=0)]
 
 
+class EngineParameter(Contract):
+    name: Name
+    value: bool | int | float | str | None
+
+
+def _sort_parameters(values: tuple[EngineParameter, ...]) -> tuple[EngineParameter, ...]:
+    _unique(tuple(value.name for value in values))
+    return tuple(sorted(values, key=lambda value: value.name))
+
+
+class EngineRecord(Contract):
+    """The engine that made a part of a render.
+
+    This record says how to make the part again. It does not promise equal bytes,
+    because a GPU model can give different output on different hardware. The file
+    hashes in the manifest are the record of the output.
+    """
+
+    role: Literal["speech", "music", "illustration"]
+    name: Name
+    version: Name
+    # SHA-256 of the model file. For many files: of the sorted list of their hashes.
+    # Use null only for an engine that has no model.
+    model_hash: Sha256 | None
+    parameters: Annotated[tuple[EngineParameter, ...], AfterValidator(_sort_parameters)]
+    seed: Seed
+
+
+def _sort_engines(values: tuple[EngineRecord, ...]) -> tuple[EngineRecord, ...]:
+    return tuple(sorted(values, key=EngineRecord.canonical_json))
+
+
+def _sort_files(values: tuple[FileEntry, ...]) -> tuple[FileEntry, ...]:
+    paths = _unique(tuple(value.path for value in values))
+    if MANIFEST_FILE in paths:
+        raise ValueError("a manifest cannot contain itself")
+    return tuple(sorted(values, key=lambda value: value.path))
+
+
 class Manifest(Contract):
+    """One render of a concept. The content hash is the id of the render."""
+
     schema_version: Literal[1] = SCHEMA_VERSION
     concept: Concept
-    files: Annotated[tuple[FileEntry, ...], Field(min_length=1)]
-
-    @model_validator(mode="after")
-    def _check_paths(self) -> Manifest:
-        _unique(tuple(entry.path for entry in self.files))
-        return self
+    engines: Annotated[tuple[EngineRecord, ...], AfterValidator(_sort_engines)] = ()
+    files: Annotated[tuple[FileEntry, ...], Field(min_length=1), AfterValidator(_sort_files)]
 
 
 class PublishRecord(Contract):
-    concept_id: UUID
+    manifest_hash: Sha256
     platform: Platform
     channel: Channel
     mode: Literal["dry-run"]
-    manifest_hash: Sha256
     title: Name
     created_at: AwareDatetime
 
 
 class MetricRecord(Contract):
-    concept_id: UUID
+    manifest_hash: Sha256
     platform: Platform
     window_hours: Annotated[int, Field(ge=1)]
     impressions: Annotated[int, Field(ge=0)]

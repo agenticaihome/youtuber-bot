@@ -3,14 +3,13 @@ import os
 import subprocess
 import sys
 from datetime import datetime, timezone
-from uuid import UUID
 
 import pytest
 from pydantic import ValidationError
 
-from conftest import AMBIENT, CONFIG, CONFIGS, EXPLANATORY
+from conftest import AMBIENT, CONFIG, CONFIGS, EXPLANATORY, engine, make_media
 from youtuber_bot.concept import create_concept, derive_seed, load_config
-from youtuber_bot.schemas import Concept, FileEntry, MetricRecord, NicheConfig
+from youtuber_bot.schemas import Concept, EngineParameter, FileEntry, Manifest, MetricRecord, NicheConfig
 
 
 @pytest.mark.parametrize(
@@ -49,9 +48,49 @@ def test_unsafe_file_path_is_rejected(path):
         FileEntry(path=path, sha256="0" * 64, size=1)
 
 
+def test_engine_records_are_strict_and_complete(concept):
+    for change in ({"model_hash": "abc"}, {"role": "video"}, {"version": ""}, {"seed": -1}):
+        with pytest.raises(ValidationError):
+            engine(**change)
+    data = engine().model_dump()
+    del data["model_hash"]  # A missing hash must be an explicit null.
+    with pytest.raises(ValidationError):
+        type(engine())(**data)
+    same = EngineParameter(name="a", value=1)
+    with pytest.raises(ValidationError):
+        engine(parameters=(same, same))
+
+
+def test_manifest_hash_covers_engines_but_not_their_order(concept):
+    values = (True, 1, 1.0, "line\nline", None)
+    parameters = tuple(EngineParameter(name=f"p{i}", value=v) for i, v in enumerate(values))
+    voice, music = engine(parameters=parameters), engine(role="music", model_hash=None)
+    files = tuple(FileEntry(path=path, sha256="0" * 64, size=1) for path in ("a", "b"))
+    first = Manifest(concept=concept, engines=(voice, music), files=files)
+    second = Manifest(
+        concept=concept,
+        engines=(music, engine(parameters=parameters[::-1])),
+        files=files[::-1],
+    )
+    assert first.content_hash() == second.content_hash()
+    loaded = Manifest.model_validate_json(first.canonical_json())
+    assert loaded == first and loaded.canonical_json() == first.canonical_json()
+    for change in ({"version": "2"}, {"model_hash": "b" * 64}, {"seed": 6}, {"parameters": ()}):
+        other = Manifest(concept=concept, engines=(engine(**change), music), files=files)
+        base = Manifest(concept=concept, engines=(engine(), music), files=files)
+        assert other.content_hash() != base.content_hash()
+
+
+def test_manifest_cannot_contain_itself(concept):
+    with pytest.raises(ValidationError):
+        Manifest(
+            concept=concept, files=(FileEntry(path="manifest.json", sha256="0" * 64, size=1),)
+        )
+
+
 def test_metric_ranges():
     data = dict(
-        concept_id=UUID(int=1),
+        manifest_hash="0" * 64,
         platform="youtube",
         window_hours=24,
         impressions=10,
@@ -107,16 +146,19 @@ def test_channel_and_language_change_the_concept_id(config):
 
 
 def test_two_processes_make_the_same_manifest(tmp_path):
+    media = make_media(tmp_path / "media")
     code = (
         "import sys; from pathlib import Path;"
         "from youtuber_bot.concept import create_concept, load_config;"
-        "from youtuber_bot.runs import write_run;"
-        "m = write_run(Path(sys.argv[2]), create_concept(load_config(Path(sys.argv[1])), 7));"
+        "from youtuber_bot.runs import write_render;"
+        "runs = Path(sys.argv[2]); runs.mkdir();"
+        "concept = create_concept(load_config(Path(sys.argv[1])), 7);"
+        "m = write_render(runs, concept, Path(sys.argv[3]));"
         "print(m.concept.concept_id, m.content_hash())"
     )
     results = [
         subprocess.run(
-            [sys.executable, "-c", code, str(CONFIG), str(tmp_path / hash_seed)],
+            [sys.executable, "-c", code, str(CONFIG), str(tmp_path / hash_seed), str(media)],
             env={**os.environ, "PYTHONHASHSEED": hash_seed},
             check=True,
             capture_output=True,

@@ -1,3 +1,4 @@
+import json
 import os
 import socket
 from pathlib import Path
@@ -6,7 +7,7 @@ from uuid import UUID
 import pytest
 from typer.testing import CliRunner
 
-from conftest import CONFIG
+from conftest import AMBIENT, CONFIG, engine, make_media
 from youtuber_bot.cli import app
 from youtuber_bot.publisher import LivePublishingUnavailable, get_publisher
 from youtuber_bot.store import Store
@@ -23,60 +24,99 @@ def run(tmp_path, monkeypatch):
     assert list(work.iterdir()) == []  # No command uses the working directory.
 
 
-@pytest.fixture
-def concept_id(run):
-    assert run("init").exit_code == 0
-    result = run("create", "--config", CONFIG, "--seed", 7)
+def output(result):
     assert result.exit_code == 0, result.output
     return result.output.strip()
 
 
-def publications(concept_id):
-    with Store(Path(os.environ["YOUTUBER_BOT_DB"])) as store:
-        return store.publications(UUID(concept_id))
+@pytest.fixture
+def concept_id(run):
+    output(run("init"))
+    return output(run("create", "--config", CONFIG, "--seed", 7))
 
 
-def test_full_dry_run_uses_no_network(run, concept_id, monkeypatch):
+@pytest.fixture
+def render(run, concept_id, media):
+    return output(run("add-render", concept_id, media))
+
+
+def open_store():
+    return Store(Path(os.environ["YOUTUBER_BOT_DB"]))
+
+
+def publications(manifest_hash):
+    with open_store() as store:
+        return store.publications(manifest_hash)
+
+
+def test_full_dry_run_uses_no_network(run, render, monkeypatch):
     def no_network(*_, **__):
         raise AssertionError("network use")
 
     monkeypatch.setattr(socket, "socket", no_network)
     monkeypatch.setattr(socket, "getaddrinfo", no_network)
-    assert concept_id in run("show", concept_id).output
-    assert run("verify", concept_id).exit_code == 0
-    result = run("publish", concept_id)
-    assert result.exit_code == 0, result.output
-    assert [r.platform for r in publications(concept_id)] == ["youtube", "x"]
-    assert {r.mode for r in publications(concept_id)} == {"dry-run"}
+    output(run("verify", render))
+    output(run("publish", render))
+    assert [r.platform for r in publications(render)] == ["youtube", "x"]
+    assert {r.mode for r in publications(render)} == {"dry-run"}
 
 
-def test_create_and_init_can_run_again(run, concept_id):
-    assert run("init").exit_code == 0
-    assert run("create", "--config", CONFIG, "--seed", 7).output.strip() == concept_id
+def test_each_niche_publishes_to_its_own_channel(run, render, media):
+    ambient = output(run("create", "--config", AMBIENT, "--seed", 7))
+    other = output(run("add-render", ambient, media))
+    output(run("publish", render))
+    output(run("publish", other))
+    channels = [{r.channel for r in publications(value)} for value in (render, other)]
+    assert channels == [
+        {"placeholder-explanatory-home-electricity"},
+        {"placeholder-ambient-medieval-fantasy"},
+    ]
 
 
-def test_live_mode_fails(run, concept_id):
+def test_commands_can_run_again(run, concept_id, render, media):
+    output(run("init"))
+    assert output(run("create", "--config", CONFIG, "--seed", 7)) == concept_id
+    assert output(run("add-render", concept_id, media)) == render
+
+
+def test_show_lists_all_renders(run, concept_id, render, tmp_path):
+    engines = tmp_path / "engines.json"
+    engines.write_text(json.dumps([engine().model_dump(mode="json")]))
+    media = make_media(tmp_path / "second", "second")
+    second = output(run("add-render", concept_id, media, "--engines", engines))
+    data = json.loads(output(run("show", concept_id)))
+    assert data["concept"]["concept_id"] == concept_id
+    assert [r["manifest_hash"] for r in data["renders"]] == [render, second]
+    with open_store() as store:
+        assert store.get_render(second).engines == (engine(),)
+    engines.write_text('[{"role": "speech"}]')
+    assert run("add-render", concept_id, media, "--engines", engines).exit_code == 1
+
+
+def test_live_mode_fails(run, render):
     with pytest.raises(LivePublishingUnavailable):
         get_publisher("live")
-    result = run("publish", concept_id, "--mode", "live")
+    result = run("publish", render, "--mode", "live")
     assert result.exit_code == 1
     assert "live publishing is not available" in result.output
-    assert publications(concept_id) == []
+    assert publications(render) == []
 
 
-def test_changed_run_is_not_published(run, concept_id, tmp_path):
-    (tmp_path / "runs" / concept_id / "concept.json").write_text("changed")
-    assert run("verify", concept_id).exit_code == 1
-    assert run("publish", concept_id).exit_code == 1
-    assert publications(concept_id) == []
+def test_changed_render_is_not_published(run, concept_id, render, tmp_path):
+    (tmp_path / "runs" / concept_id / render / "video.mp4").write_text("changed")
+    assert run("verify", render).exit_code == 1
+    assert run("publish", render).exit_code == 1
+    assert publications(render) == []
 
 
-def test_errors_are_clear(run, tmp_path):
+def test_errors_are_clear(run, tmp_path, media):
     missing_db = run("create", "--config", CONFIG, "--seed", 7)
     assert missing_db.exit_code == 1 and "init" in missing_db.output
     assert not (tmp_path / "bot.db").exists()
     run("init")
     assert "does not exist" in run("show", UUID(int=1)).output
+    assert "does not exist" in run("verify", "0" * 64).output
+    assert "does not exist" in run("add-render", UUID(int=1), media).output
     (tmp_path / "bad.yaml").write_text("niche: [")
     assert run("create", "--config", tmp_path / "bad.yaml", "--seed", 7).exit_code == 1
 

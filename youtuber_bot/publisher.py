@@ -23,11 +23,10 @@ class DryRunPublisher:
         now = datetime.now(timezone.utc)
         return [
             PublishRecord(
-                concept_id=manifest.concept.concept_id,
+                manifest_hash=manifest.content_hash(),
                 platform=platform,
                 channel=manifest.concept.channel,
                 mode="dry-run",
-                manifest_hash=manifest.content_hash(),
                 title=manifest.concept.topic,
                 created_at=now,
             )
