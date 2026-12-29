@@ -164,6 +164,14 @@ class Manifest(Contract):
     files: Annotated[tuple[FileEntry, ...], Field(min_length=1), AfterValidator(_sort_files)]
 
 
+class ApprovalRecord(Contract):
+    """A person approved one exact render. The system does not prove who the person is."""
+
+    manifest_hash: Sha256
+    approver: Name
+    approved_at: AwareDatetime
+
+
 class PublishRecord(Contract):
     manifest_hash: Sha256
     platform: Platform

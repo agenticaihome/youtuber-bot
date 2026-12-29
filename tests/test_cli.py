@@ -1,6 +1,7 @@
 import json
 import os
 import socket
+from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID
 
@@ -10,6 +11,7 @@ from typer.testing import CliRunner
 from conftest import AMBIENT, CONFIG, engine, make_media
 from youtuber_bot.cli import app
 from youtuber_bot.publisher import LivePublishingUnavailable, get_publisher
+from youtuber_bot.schemas import ApprovalRecord
 from youtuber_bot.store import Store
 
 
@@ -100,6 +102,14 @@ def test_live_mode_fails(run, render):
     assert result.exit_code == 1
     assert "live publishing is not available" in result.output
     assert publications(render) == []
+
+
+def test_dry_run_shows_the_approval_state(run, render):
+    assert "approval: none" in output(run("publish", render))
+    with open_store() as store:
+        now = datetime.now(timezone.utc)
+        store.add_approval(ApprovalRecord(manifest_hash=render, approver="Ana", approved_at=now))
+    assert "approval: Ana, " in output(run("publish", render))
 
 
 def test_changed_render_is_not_published(run, concept_id, render, tmp_path):

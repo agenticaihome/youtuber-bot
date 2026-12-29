@@ -9,9 +9,9 @@ from pathlib import Path
 from typing import TypeVar
 from uuid import UUID
 
-from .schemas import SCHEMA_VERSION, Concept, Manifest, MetricRecord, PublishRecord
+from .schemas import SCHEMA_VERSION, ApprovalRecord, Concept, Manifest, MetricRecord, PublishRecord
 
-Record = TypeVar("Record", PublishRecord, MetricRecord)
+Record = TypeVar("Record", ApprovalRecord, PublishRecord, MetricRecord)
 
 _TABLES = """
 CREATE TABLE concepts (
@@ -25,6 +25,11 @@ CREATE TABLE renders (
     concept_id TEXT NOT NULL REFERENCES concepts(concept_id),
     manifest_json TEXT NOT NULL,
     created_at TEXT NOT NULL
+);
+CREATE TABLE approvals (
+    id INTEGER PRIMARY KEY,
+    manifest_hash TEXT NOT NULL REFERENCES renders(manifest_hash),
+    record_json TEXT NOT NULL
 );
 CREATE TABLE publications (
     id INTEGER PRIMARY KEY,
@@ -53,6 +58,7 @@ BEGIN SELECT RAISE(ABORT, '{table} is append-only'); END;
     for table, key in (
         ("concepts", "concept_id"),
         ("renders", "manifest_hash"),
+        ("approvals", "id"),
         ("publications", "id"),
         ("metrics", "id"),
     )
@@ -146,6 +152,12 @@ class Store:
             (str(concept_id),),
         )
         return [row[0] for row in rows]
+
+    def add_approval(self, record: ApprovalRecord) -> None:
+        self._add("approvals", [record])
+
+    def approvals(self, manifest_hash: str) -> list[ApprovalRecord]:
+        return self._records("approvals", ApprovalRecord, manifest_hash)
 
     def add_publications(self, records: list[PublishRecord]) -> None:
         self._add("publications", records)

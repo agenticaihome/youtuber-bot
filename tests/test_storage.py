@@ -6,12 +6,13 @@ import pytest
 from conftest import engine, make_media
 from youtuber_bot.publisher import DryRunPublisher
 from youtuber_bot.runs import RunError, render_dir, verify_render, write_render
-from youtuber_bot.schemas import MetricRecord
+from youtuber_bot.schemas import ApprovalRecord, MetricRecord
 from youtuber_bot.store import ConceptConflict, Store, StoreError
 
 TABLES = {
     "concepts": "concept_id",
     "renders": "manifest_hash",
+    "approvals": "id",
     "publications": "id",
     "metrics": "id",
 }
@@ -33,6 +34,10 @@ def metric(manifest):
 def fill(store, manifest):
     store.add_concept(manifest.concept)
     store.add_render(manifest)
+    now, manifest_hash = datetime.now(timezone.utc), manifest.content_hash()
+    store.add_approval(
+        ApprovalRecord(manifest_hash=manifest_hash, approver="Ana", approved_at=now)
+    )
     store.add_publications(DryRunPublisher().publish(manifest))
     store.add_metric(metric(manifest))
 

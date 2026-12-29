@@ -13,6 +13,8 @@ class LivePublishingUnavailable(RuntimeError):
 
 
 class Publisher(Protocol):
+    """A live publisher must get its manifest from approval.require_approval."""
+
     def publish(self, manifest: Manifest) -> list[PublishRecord]: ...
 
 
